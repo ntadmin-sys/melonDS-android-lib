@@ -93,6 +93,8 @@ public:
     std::vector<Player> GetPlayerList();
     int GetNumPlayers() { return NumPlayers; }
     int GetMaxPlayers() { return MaxPlayers; }
+    bool IsActive() const { return Active; }
+    bool IsSessionHost() const { return IsHost; }
 
     void Process() override;
 
