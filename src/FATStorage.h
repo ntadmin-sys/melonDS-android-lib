@@ -68,6 +68,10 @@ public:
     [[nodiscard]] bool IsReadOnly() const noexcept { return ReadOnly; }
     u64 GetSectorCount() const;
 
+    // Exposed so the frontend can flush pending changes to the source directory
+    // while the emulator is paused, instead of waiting for destruction.
+    bool Save();
+
 private:
     std::string FilePath;
     std::string IndexPath;
@@ -99,7 +103,6 @@ private:
     u64 GetDirectorySize(std::filesystem::path sourcedir) const;
 
     bool Load(const std::string& filename, u64 size, const std::optional<std::string>& sourcedir);
-    bool Save();
 
     typedef struct
     {
