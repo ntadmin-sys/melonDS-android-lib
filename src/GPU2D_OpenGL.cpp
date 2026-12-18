@@ -285,7 +285,7 @@ bool GLRenderer2D::Init()
 
             glBindFramebuffer(GL_FRAMEBUFFER, AllBGLayerFB[l]);
             glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, AllBGLayerTex[l], 0);
-            glDrawBuffer(GL_COLOR_ATTACHMENT0);
+            { const GLenum drawBuf = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &drawBuf); }
 
             l++;
         }
@@ -301,7 +301,7 @@ bool GLRenderer2D::Init()
     glGenFramebuffers(1, &SpriteFB);
     glBindFramebuffer(GL_FRAMEBUFFER, SpriteFB);
     glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, SpriteTex, 0);
-    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    { const GLenum drawBuf = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &drawBuf); }
 
     // generate texture to hold final (upscaled) sprites
 
@@ -480,7 +480,7 @@ void GLRenderer2D::SetScaleFactor(int scale)
 
     glBindFramebuffer(GL_FRAMEBUFFER, OutputFB);
     glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, OutputTex, 0);
-    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    { const GLenum drawBuf = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &drawBuf); }
 }
 
 
@@ -1654,7 +1654,7 @@ void GLRenderer2D::DoRenderSprites(int line)
     // transparent pixels too, and priority is only checked against opaque pixels
 
     glClearColor(0, 0, 0, 0);
-    glClearDepth(1);
+    glClearDepthf((float)1);
     glColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_TRUE);

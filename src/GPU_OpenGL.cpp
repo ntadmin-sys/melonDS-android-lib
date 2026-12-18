@@ -178,7 +178,7 @@ bool GLRenderer::Init()
     glGenFramebuffers(1, &CaptureSyncFB);
     glBindFramebuffer(GL_FRAMEBUFFER, CaptureSyncFB);
     glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, CaptureSyncTex, 0);
-    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    { const GLenum drawBuf = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &drawBuf); }
     glReadBuffer(GL_COLOR_ATTACHMENT0);
 
     // UBOs
@@ -360,7 +360,7 @@ void GLRenderer::SetScaleFactor(int scale)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, CaptureOutput256FB[i]);
         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, CaptureOutput256Tex, 0, i);
-        glDrawBuffer(GL_COLOR_ATTACHMENT0);
+        { const GLenum drawBuf = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &drawBuf); }
     }
 
     glBindTexture(GL_TEXTURE_2D_ARRAY, CaptureOutput128Tex);
@@ -370,7 +370,7 @@ void GLRenderer::SetScaleFactor(int scale)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, CaptureOutput128FB[i]);
         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, CaptureOutput128Tex, 0, i);
-        glDrawBuffer(GL_COLOR_ATTACHMENT0);
+        { const GLenum drawBuf = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &drawBuf); }
     }
 
     glBindTexture(GL_TEXTURE_2D_ARRAY, CaptureVRAMTex);
@@ -379,7 +379,7 @@ void GLRenderer::SetScaleFactor(int scale)
     glBindFramebuffer(GL_FRAMEBUFFER, CaptureVRAMFB);
     glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, CaptureVRAMTex, 0, 0);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
-    glDrawBuffer(GL_COLOR_ATTACHMENT0);
+    { const GLenum drawBuf = GL_COLOR_ATTACHMENT0; glDrawBuffers(1, &drawBuf); }
 
     for (int i = 0; i < 2; i++)
     {
