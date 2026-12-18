@@ -1,5 +1,5 @@
 /*
-    Copyright 2016-2025 melonDS team
+    Copyright 2016-2026 melonDS team
 
     This file is part of melonDS.
 
@@ -226,6 +226,12 @@ SPU::SPU(melonDS::NDS& nds, AudioBitDepth bitdepth, AudioInterpolation interpola
 
 SPU::~SPU()
 {
+    if (OutputBuffer != nullptr)
+    {
+        free(OutputBuffer);
+        OutputBuffer = nullptr;
+    }
+
     Platform::Mutex_Free(AudioLock);
     AudioLock = nullptr;
     blip_delete(BlipLeft);
@@ -241,7 +247,7 @@ void SPU::Reset()
     Cnt = 0;
     MasterVolume = 0;
     Bias = 0;
-    Mute = false;
+    Mute = true;
 
     for (int i = 0; i < 16; i++)
         Channels[i].Reset();
