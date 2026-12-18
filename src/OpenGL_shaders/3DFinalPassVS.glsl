@@ -1,4 +1,7 @@
-#version 140
+#version 320 es
+
+precision highp float;
+precision highp int;
 
 in vec2 vPosition;
 

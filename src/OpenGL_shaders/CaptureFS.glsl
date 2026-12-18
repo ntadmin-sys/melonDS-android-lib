@@ -1,4 +1,9 @@
-#version 140
+#version 320 es
+
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp sampler2DArray;
 
 uniform sampler2D InputTexA;
 uniform sampler2DArray InputTexB;
@@ -17,7 +22,7 @@ layout(std140) uniform ubCaptureConfig
 
 smooth in vec4 fTexcoord;
 
-out vec4 oColor;
+layout(location = 0) out vec4 oColor;
 
 float GetSrcAPos(float line)
 {
@@ -31,7 +36,7 @@ float GetSrcAPos(float line)
 void main()
 {
     vec2 coordA = fTexcoord.xy;
-    vec3 coordB = vec3(fTexcoord.xw, uSrcBLayer);
+    vec3 coordB = vec3(fTexcoord.xw, float(uSrcBLayer));
     ivec4 cap_out;
 
     // apply scroll for 3D layer, if we're capturing that

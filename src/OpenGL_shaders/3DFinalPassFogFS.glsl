@@ -1,4 +1,8 @@
-#version 140
+#version 320 es
+
+precision highp float;
+precision highp int;
+precision highp sampler2D;
 
 uniform sampler2D DepthBuffer;
 uniform sampler2D AttrBuffer;
@@ -15,7 +19,7 @@ layout(std140) uniform uConfig
     int uFogShift;
 };
 
-out vec4 oColor;
+layout(location = 0) out vec4 oColor;
 
 vec4 CalculateFog(float depth)
 {
@@ -56,7 +60,7 @@ void main()
     vec4 depth = texelFetch(DepthBuffer, coord, 0);
     vec4 attr = texelFetch(AttrBuffer, coord, 0);
 
-    if (attr.b != 0) ret = CalculateFog(depth.r);
+    if (attr.b != 0.0) ret = CalculateFog(depth.r);
 
     oColor = ret;
 }

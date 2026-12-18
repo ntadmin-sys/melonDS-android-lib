@@ -1,4 +1,8 @@
-#version 140
+#version 320 es
+
+precision highp float;
+precision highp int;
+precision highp sampler2D;
 
 uniform sampler2D DepthBuffer;
 uniform sampler2D AttrBuffer;
@@ -15,7 +19,7 @@ layout(std140) uniform uConfig
     int uFogShift;
 };
 
-out vec4 oColor;
+layout(location = 0) out vec4 oColor;
 
 // make up for crapo zbuffer precision
 bool isless(float a, float b)
@@ -48,7 +52,7 @@ void main()
 
     int polyid = int(attr.r * 63.0);
 
-    if (attr.g != 0)
+    if (attr.g != 0.0)
     {
         vec4 depthU = texelFetch(DepthBuffer, coord + ivec2(0,-scale), 0);
         vec4 attrU = texelFetch(AttrBuffer, coord + ivec2(0,-scale), 0);
@@ -72,7 +76,7 @@ void main()
             if ((uDispCnt & (1<<4)) != 0)
             ret.a = 0.5;
             else
-            ret.a = 1;
+            ret.a = 1.0;
         }
     }
 

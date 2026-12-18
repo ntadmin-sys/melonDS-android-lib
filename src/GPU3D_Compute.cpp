@@ -41,7 +41,15 @@ bool ComputeRenderer3D::CompileShader(GLuint& shader, const std::string& source,
 {
     std::string shaderName;
     std::string shaderSource;
-    shaderSource += "#version 430 core\n";
+    shaderSource += "#version 320 es\n";
+    shaderSource += "precision highp float;\n";
+    shaderSource += "precision highp int;\n";
+    shaderSource += "precision highp sampler2DArray;\n";
+    shaderSource += "precision highp usampler2D;\n";
+    shaderSource += "precision highp usampler2DArray;\n";
+    shaderSource += "precision highp image2D;\n";
+    shaderSource += "precision highp uimage2D;\n";
+    shaderSource += "precision highp uimageBuffer;\n";
     for (const char* define : defines)
     {
         shaderSource += "#define ";
