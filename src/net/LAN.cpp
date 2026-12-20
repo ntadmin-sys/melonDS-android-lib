@@ -1051,13 +1051,19 @@ u16 LAN::RecvReplies(int inst, u8* packets, u64 timestamp, u16 aidmask)
     if ((myinstmask & ConnectedBitmask) == ConnectedBitmask)
         return 0;
 
+    // Wait for at most one receive window: waiting again for every reply would
+    // multiply the blocking time spent inside a single frame.
+    ProcessLAN(2);
+
     for (;;)
     {
-        ProcessLAN(2);
         if (RXQueue.empty())
         {
-            // no more replies available
-            return ret;
+            // fetch replies that have already arrived, but never block again:
+            // with two clients the old code could wait twice per frame
+            ProcessLAN(0);
+            if (RXQueue.empty())
+                return ret;
         }
 
         ENetPacket* enetpacket = RXQueue.front();
