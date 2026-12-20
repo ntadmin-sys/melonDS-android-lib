@@ -95,7 +95,10 @@ LAN::LAN() noexcept : Inited(false)
 
     ConnectedBitmask = 0;
 
-    MPRecvTimeout = 25;
+    // Maximum time spent blocking the emulation thread waiting for a packet.
+    // This must stay well below a 60FPS frame budget (16.6ms): the previous 25ms
+    // value made every frame that had to wait exceed one frame, halving the frame rate.
+    MPRecvTimeout = 2;
     LastHostID = -1;
     LastHostPeer = nullptr;
 
@@ -802,16 +805,17 @@ void LAN::ProcessLAN(int type)
     u32 time_last = (u32)Platform::GetMSCount();
 
     // see if we have queued packets already, get rid of the stale ones
-    // any incoming packet should be consumed by the core quickly, so if
-    // they've been sitting in the queue for more than one frame's time,
-    // we can assume they're stale
+    // a packet may legitimately sit in the queue for a whole frame (16.6ms) plus
+    // Wi-Fi jitter before the core gets to consume it, so the staleness window has
+    // to be well above one frame -- dropping those packets made the DS fall back to
+    // its slower multiplayer timing (half speed) and eventually dropped the session
     while (!RXQueue.empty())
     {
         ENetPacket* enetpacket = RXQueue.front();
         MPPacketHeader* header = (MPPacketHeader*)&enetpacket->data[0];
         u32 packettime = header->Magic;
 
-        if ((packettime > time_last) || (packettime < (time_last - 16)))
+        if ((packettime > time_last) || (packettime < (time_last - 100)))
         {
             RXQueue.pop();
             enet_packet_destroy(enetpacket);
