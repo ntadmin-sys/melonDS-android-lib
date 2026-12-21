@@ -74,6 +74,23 @@ enum
 const int kDiscoveryPort = 7063;
 const int kLANPort = 7064;
 
+// Multiplayer timing statistics, dumped periodically so frame drops can be
+// diagnosed from a device log instead of guessed at.
+static u32 StatFrames = 0;
+static u32 StatWaitTotal = 0;
+static u32 StatWaitMax = 0;
+static u32 StatReplyExpected = 0;
+static u32 StatReplyMissing = 0;
+
+static void StatRecordWait(u32 t0)
+{
+    u32 dt = (u32)Platform::GetMSCount() - t0;
+    StatWaitTotal += dt;
+    StatFrames++;
+    if (dt > StatWaitMax)
+        StatWaitMax = dt;
+}
+
 
 LAN::LAN() noexcept : Inited(false)
 {
@@ -96,9 +113,11 @@ LAN::LAN() noexcept : Inited(false)
     ConnectedBitmask = 0;
 
     // Maximum time spent blocking the emulation thread waiting for a packet.
-    // This must stay well below a 60FPS frame budget (16.6ms): the previous 25ms
-    // value made every frame that had to wait exceed one frame, halving the frame rate.
-    MPRecvTimeout = 2;
+    // Replies cross the network asynchronously, so the window has to cover a
+    // Wi-Fi round trip (a few ms) -- the previous 25ms value always exceeded a
+    // 60FPS frame budget and halved the frame rate, while 2ms was too short and
+    // made the DS drop clients and fall back to its slow 1/8 multiplayer timing.
+    MPRecvTimeout = 8;
     LastHostID = -1;
     LastHostPeer = nullptr;
 
@@ -913,6 +932,20 @@ void LAN::Process()
         }
 
         Platform::Mutex_Unlock(PlayersMutex);
+
+        if (StatFrames)
+        {
+            Platform::Log(Platform::LogLevel::Info,
+                "LAN perf: avg wait %ums max %ums, replies missing %u/%u\n",
+                StatWaitTotal / StatFrames, StatWaitMax,
+                StatReplyMissing, StatReplyExpected);
+
+            StatFrames = 0;
+            StatWaitTotal = 0;
+            StatWaitMax = 0;
+            StatReplyExpected = 0;
+            StatReplyMissing = 0;
+        }
     }
 }
 
@@ -1038,7 +1071,11 @@ int LAN::RecvHostPacket(int inst, u8* packet, u64* timestamp)
             return -1;
     }
 
-    return RecvPacketGeneric(packet, true, timestamp);
+    u32 t0 = (u32)Platform::GetMSCount();
+    int ret = RecvPacketGeneric(packet, true, timestamp);
+    StatRecordWait(t0);
+
+    return ret;
 }
 
 u16 LAN::RecvReplies(int inst, u8* packets, u64 timestamp, u16 aidmask)
@@ -1050,6 +1087,9 @@ u16 LAN::RecvReplies(int inst, u8* packets, u64 timestamp, u16 aidmask)
 
     if ((myinstmask & ConnectedBitmask) == ConnectedBitmask)
         return 0;
+
+    u32 t0 = (u32)Platform::GetMSCount();
+    u16 expected = (u16)__builtin_popcount(aidmask);
 
     // Wait for at most one receive window: waiting again for every reply would
     // multiply the blocking time spent inside a single frame.
@@ -1063,7 +1103,7 @@ u16 LAN::RecvReplies(int inst, u8* packets, u64 timestamp, u16 aidmask)
             // with two clients the old code could wait twice per frame
             ProcessLAN(0);
             if (RXQueue.empty())
-                return ret;
+                break;
         }
 
         ENetPacket* enetpacket = RXQueue.front();
@@ -1094,12 +1134,18 @@ u16 LAN::RecvReplies(int inst, u8* packets, u64 timestamp, u16 aidmask)
             {
                 // all the clients have sent their reply
                 enet_packet_destroy(enetpacket);
-                return ret;
+                break;
             }
         }
 
         enet_packet_destroy(enetpacket);
     }
+
+    StatRecordWait(t0);
+    StatReplyExpected += expected;
+    StatReplyMissing += expected - (u16)__builtin_popcount(ret & aidmask);
+
+    return ret;
 }
 
 }
