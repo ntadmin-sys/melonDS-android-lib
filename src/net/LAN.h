@@ -94,6 +94,9 @@ public:
     int GetNumPlayers() { return NumPlayers; }
     int GetMaxPlayers() { return MaxPlayers; }
     bool IsActive() const { return Active; }
+    // A discovery-only instance also reports Active, so use this to tell whether
+    // an actual host/client session is running.
+    bool IsInSession() const { return Host != nullptr; }
     bool IsSessionHost() const { return IsHost; }
 
     void Process() override;
