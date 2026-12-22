@@ -145,10 +145,21 @@ private:
 
     u32 FrameCount;
 
+    // Application level ping, used instead of ENet's round trip time so pausing
+    // either side does not look like network latency.
+    u32 PingLastTick;
+    u32 PingLastListTick;
+    u32 HostPing;
+    u32 LastProcessTick;
+    bool FramePaced;
+
     void ProcessDiscovery();
 
     void HostUpdatePlayerList();
     void ClientUpdatePlayerList();
+
+    void SendPings();
+    void ProcessPingPong(ENetEvent& event);
 
     void ProcessHostEvent(ENetEvent& event);
     void ProcessClientEvent(ENetEvent& event);

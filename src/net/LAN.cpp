@@ -71,6 +71,8 @@ enum
     Cmd_PlayerList,         // 03 -- host->client -- broadcast updated player list
     Cmd_PlayerConnect,      // 04 -- both -- signal connected state (ready to receive MP frames)
     Cmd_PlayerDisconnect,   // 05 -- both -- signal disconnected state (not receiving MP frames)
+    Cmd_Ping,               // 06 -- both -- request a round trip measurement
+    Cmd_Pong,               // 07 -- both -- reply to Cmd_Ping, echoes the send tick
 };
 
 const int kDiscoveryPort = 7063;
@@ -124,6 +126,11 @@ LAN::LAN() noexcept : Inited(false)
     LastHostPeer = nullptr;
 
     FrameCount = 0;
+    PingLastTick = 0;
+    PingLastListTick = 0;
+    HostPing = 0;
+    LastProcessTick = 0;
+    FramePaced = false;
 
     // TODO make this somewhat nicer
     if (enet_initialize() != 0)
@@ -704,6 +711,11 @@ void LAN::ProcessHostEvent(ENetEvent& event)
                     ConnectedBitmask &= ~(1 << player->ID);
                 }
                 break;
+
+            case Cmd_Ping:
+            case Cmd_Pong:
+                ProcessPingPong(event);
+                break;
             }
 
             enet_packet_destroy(event.packet);
@@ -786,6 +798,9 @@ void LAN::ProcessClientEvent(ENetEvent& event)
                         Players[i].Name[31] = '\0';
                     }
 
+                    // the host cannot measure itself, so keep our own measurement
+                    Players[0].Ping = HostPing;
+
                     Platform::Mutex_Unlock(PlayersMutex);
 
                     // establish connections to any new clients
@@ -829,6 +844,11 @@ void LAN::ProcessClientEvent(ENetEvent& event)
 
                     ConnectedBitmask &= ~(1 << player->ID);
                 }
+                break;
+
+            case Cmd_Ping:
+            case Cmd_Pong:
+                ProcessPingPong(event);
                 break;
             }
 
@@ -946,26 +966,21 @@ void LAN::Process()
 {
     if (!Active) return;
 
+    // Whether this call came right after the previous frame. While the emulator
+    // is paused only the UI pumps this method, roughly once per second, and any
+    // latency measured then would include that pause.
+    u32 now = (u32)Platform::GetMSCount();
+    FramePaced = (now - LastProcessTick) <= 50;
+    LastProcessTick = now;
+
     ProcessDiscovery();
     ProcessLAN(0);
+    SendPings();
 
     FrameCount++;
     if (FrameCount >= 60)
     {
         FrameCount = 0;
-
-        Platform::Mutex_Lock(PlayersMutex);
-
-        for (int i = 0; i < 16; i++)
-        {
-            if (Players[i].Status == Player_None) continue;
-            if (i == MyPlayer.ID) continue;
-            if (!RemotePeers[i]) continue;
-
-            Players[i].Ping = RemotePeers[i]->roundTripTime;
-        }
-
-        Platform::Mutex_Unlock(PlayersMutex);
 
         if (StatFrames)
         {
@@ -981,6 +996,81 @@ void LAN::Process()
             StatReplyMissing = 0;
         }
     }
+}
+
+void LAN::SendPings()
+{
+    if (!FramePaced) return;
+
+    u32 tick = LastProcessTick;
+    if ((tick - PingLastTick) < 1000) return;
+    PingLastTick = tick;
+
+    u8 cmd[5];
+    cmd[0] = Cmd_Ping;
+    memcpy(&cmd[1], &tick, sizeof(tick));
+
+    if (IsHost)
+    {
+        for (int i = 1; i < 16; i++)
+        {
+            if (Players[i].Status != Player_Client) continue;
+            if (!RemotePeers[i]) continue;
+
+            ENetPacket* pkt = enet_packet_create(cmd, sizeof(cmd), ENET_PACKET_FLAG_RELIABLE);
+            enet_peer_send(RemotePeers[i], Chan_Cmd, pkt);
+        }
+
+        // refresh the shared player list so clients see the updated pings too
+        if ((tick - PingLastListTick) >= 3000)
+        {
+            PingLastListTick = tick;
+            HostUpdatePlayerList();
+        }
+    }
+    else if (RemotePeers[0])
+    {
+        ENetPacket* pkt = enet_packet_create(cmd, sizeof(cmd), ENET_PACKET_FLAG_RELIABLE);
+        enet_peer_send(RemotePeers[0], Chan_Cmd, pkt);
+    }
+}
+
+void LAN::ProcessPingPong(ENetEvent& event)
+{
+    u8* data = (u8*)event.packet->data;
+    if (event.packet->dataLength != 5) return;
+
+    u32 remoteTick;
+    memcpy(&remoteTick, &data[1], sizeof(remoteTick));
+
+    if (data[0] == Cmd_Ping)
+    {
+        u8 pong[5];
+        pong[0] = Cmd_Pong;
+        memcpy(&pong[1], &remoteTick, sizeof(remoteTick));
+
+        ENetPacket* pkt = enet_packet_create(pong, sizeof(pong), ENET_PACKET_FLAG_RELIABLE);
+        enet_peer_send(event.peer, Chan_Cmd, pkt);
+        return;
+    }
+
+    // the reply can only be trusted when this side is running at frame rate
+    if (!FramePaced) return;
+
+    u32 rtt = (u32)Platform::GetMSCount() - remoteTick;
+    if (rtt > 60000) return;
+
+    Player* player = (Player*)event.peer->data;
+    if (!player) return;
+
+    Platform::Mutex_Lock(PlayersMutex);
+    // smooth the measurement so a single delayed reply does not dominate
+    player->Ping = player->Ping ? ((player->Ping * 3 + rtt) / 4) : rtt;
+    u32 ping = player->Ping;
+    Platform::Mutex_Unlock(PlayersMutex);
+
+    if (!IsHost && player->ID == 0)
+        HostPing = ping;
 }
 
 
