@@ -31,6 +31,8 @@
     #include <netinet/in.h>
     #include <sys/select.h>
     #include <sys/socket.h>
+    #include <ifaddrs.h>
+    #include <net/if.h>
 
     #define socket_t    int
     #define sockaddr_t  struct sockaddr
@@ -147,6 +149,11 @@ LAN::~LAN() noexcept
     Platform::Log(Platform::LogLevel::Info, "LAN: enet deinitialized\n");
 }
 
+
+bool LAN::IsDiscovering() const
+{
+    return DiscoverySocket != INVALID_SOCKET;
+}
 
 std::map<u32, LAN::DiscoveryData> LAN::GetDiscoveryList()
 {
@@ -396,7 +403,10 @@ bool LAN::StartClient(const char* playername, const char* host)
 void LAN::EndSession()
 {
     if (!Active) return;
-    if (IsHost) EndDiscovery();
+
+    // Clients open the discovery socket on demand for scanning, so always close
+    // it here instead of leaking it past the session.
+    EndDiscovery();
 
     Active = false;
 
@@ -451,10 +461,34 @@ void LAN::ProcessDiscovery()
         sockaddr_in_t saddr;
         memset(&saddr, 0, sizeof(saddr));
         saddr.sin_family = AF_INET;
-        saddr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
         saddr.sin_port = htons(kDiscoveryPort);
 
-        sendto(DiscoverySocket, (const char*)&beacon, sizeof(beacon), 0, (const sockaddr_t*)&saddr, sizeof(saddr));
+        auto sendBeacon = [&](u32 address)
+        {
+            saddr.sin_addr.s_addr = htonl(address);
+            sendto(DiscoverySocket, (const char*)&beacon, sizeof(beacon), 0, (const sockaddr_t*)&saddr, sizeof(saddr));
+        };
+
+        sendBeacon(INADDR_BROADCAST);
+
+    #ifndef __WIN32__
+        // Some Android access points drop datagrams sent to the limited
+        // broadcast address, so also announce on each interface's subnet
+        // broadcast address.
+        ifaddrs* interfaces = nullptr;
+        if (getifaddrs(&interfaces) == 0)
+        {
+            for (ifaddrs* iface = interfaces; iface; iface = iface->ifa_next)
+            {
+                if (!iface->ifa_addr || iface->ifa_addr->sa_family != AF_INET) continue;
+                if (!(iface->ifa_flags & IFF_BROADCAST) || !iface->ifa_broadaddr) continue;
+
+                sendBeacon(ntohl(((sockaddr_in_t*)iface->ifa_broadaddr)->sin_addr.s_addr));
+            }
+
+            freeifaddrs(interfaces);
+        }
+    #endif
     }
     else
     {

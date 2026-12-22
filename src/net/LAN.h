@@ -98,6 +98,9 @@ public:
     // an actual host/client session is running.
     bool IsInSession() const { return Host != nullptr; }
     bool IsSessionHost() const { return IsHost; }
+    // A client session never opens the discovery socket, so this tells whether
+    // announcements can actually be sent or received.
+    bool IsDiscovering() const;
 
     void Process() override;
 
